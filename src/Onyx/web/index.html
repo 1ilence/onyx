@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Onyx</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <div class="orb orb-a"></div>
+    <div class="orb orb-b"></div>
+    <div class="orb orb-c"></div>
+    <div class="grain"></div>
+  </div>
+
+  <header class="titlebar" id="titlebar">
+    <div class="brand" data-drag>
+      <svg class="gem" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 2.5 20 8l-3 11.5H7L4 8z" />
+        <path d="M4 8h16M12 2.5 9 8l3 11.5L15 8z" />
+      </svg>
+      <span class="wordmark">Onyx</span>
+    </div>
+
+    <nav class="segmented" id="filters" role="tablist">
+      <span class="seg-thumb" id="segThumb"></span>
+      <button class="seg active" data-filter="all" role="tab">Biblioteca</button>
+      <button class="seg" data-filter="installed" role="tab">Instalados</button>
+    </nav>
+
+    <div class="drag-space" data-drag></div>
+
+    <button class="pill-update hidden" id="launcherUpdate"></button>
+
+    <div class="winctl">
+      <button data-win="minimize" title="Minimizar"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button data-win="maximize" title="Maximizar" id="btnMax"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" rx="1.5"/></svg></button>
+      <button data-win="close" class="close" title="Cerrar"><svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar glass">
+      <label class="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+        <input id="search" placeholder="Buscar" spellcheck="false" autocomplete="off">
+      </label>
+      <ul class="game-list" id="gameList"></ul>
+      <div class="sidebar-foot">
+        <span class="dot" id="netDot"></span>
+        <span id="footText">Conectando…</span>
+      </div>
+    </aside>
+
+    <section class="detail" id="detail">
+      <div class="empty" id="empty">
+        <div class="skeleton hero-skel"></div>
+        <div class="skeleton panel-skel"></div>
+      </div>
+
+      <div class="content hidden" id="content">
+        <div class="hero" id="hero">
+          <div class="hero-art" id="heroArt"></div>
+          <div class="hero-sheen"></div>
+          <div class="hero-text">
+            <div class="chips" id="heroChips"></div>
+            <h1 id="heroTitle"></h1>
+            <p id="heroSubtitle"></p>
+          </div>
+        </div>
+
+        <div class="panel glass">
+          <div class="actions">
+            <button class="primary" id="primary">
+              <span class="fill" id="primaryFill"></span>
+              <span class="label" id="primaryLabel">Instalar</span>
+            </button>
+            <div class="progress-meta" id="progressMeta"></div>
+            <div class="grow"></div>
+            <button class="icon-btn glass-btn hidden" id="btnCancel" title="Cancelar descarga">
+              <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>
+            </button>
+            <button class="icon-btn glass-btn hidden" id="btnFolder" title="Abrir carpeta">
+              <svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>
+            </button>
+            <button class="icon-btn glass-btn hidden" id="btnUninstall" title="Desinstalar">
+              <svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>
+            </button>
+          </div>
+
+          <div class="meta" id="meta"></div>
+
+          <div class="columns">
+            <div>
+              <h3>Acerca del juego</h3>
+              <p class="desc" id="desc"></p>
+            </div>
+            <div>
+              <h3>Novedades</h3>
+              <p class="notes" id="notes"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts"></div>
+
+  <div class="modal hidden" id="modal">
+    <div class="modal-card glass">
+      <h2 id="modalTitle"></h2>
+      <p id="modalText"></p>
+      <div class="modal-actions">
+        <button class="ghost" id="modalCancel">Cancelar</button>
+        <button class="danger" id="modalOk">Desinstalar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="edges" id="edges">
+    <i data-edge="t"></i><i data-edge="b"></i><i data-edge="l"></i><i data-edge="r"></i>
+    <i data-edge="tl"></i><i data-edge="tr"></i><i data-edge="bl"></i><i data-edge="br"></i>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
