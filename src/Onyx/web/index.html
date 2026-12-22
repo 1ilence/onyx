@@ -50,7 +50,8 @@
       <ul class="game-list" id="gameList"></ul>
       <div class="sidebar-foot">
         <span class="dot" id="netDot"></span>
-        <span id="footText">Conectando…</span>
+        <button class="foot-version" id="footVersion" title="Historial de Onyx">Onyx</button>
+        <span id="footText">· conectando…</span>
       </div>
     </aside>
 
@@ -120,11 +121,31 @@
     </div>
   </div>
 
+  <div class="sheet hidden" id="onyxHistory" role="dialog" aria-modal="true" aria-labelledby="onyxHistoryTitle">
+    <div class="sheet-card glass">
+      <header class="sheet-head">
+        <svg class="gem" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2.5 20 8l-3 11.5H7L4 8z" />
+          <path d="M4 8h16M12 2.5 9 8l3 11.5L15 8z" />
+        </svg>
+        <div class="sheet-titles">
+          <h2 id="onyxHistoryTitle">Historial de Onyx</h2>
+          <p id="onyxHistorySub"></p>
+        </div>
+        <button class="icon-btn glass-btn sheet-close" id="onyxHistoryClose" title="Cerrar (Esc)">
+          <svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg>
+        </button>
+      </header>
+      <div class="sheet-body history" id="onyxHistoryBody"></div>
+    </div>
+  </div>
+
   <div class="edges" id="edges">
     <i data-edge="t"></i><i data-edge="b"></i><i data-edge="l"></i><i data-edge="r"></i>
     <i data-edge="tl"></i><i data-edge="tr"></i><i data-edge="bl"></i><i data-edge="br"></i>
   </div>
 
+  <script src="historial-launcher.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

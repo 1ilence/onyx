@@ -21,6 +21,12 @@ $ErrorActionPreference = "Stop"
 # para no romper listas del catalogo (por ejemplo el "changelog" de cada juego).
 Remove-TypeData System.Array -ErrorAction SilentlyContinue
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version debe ser X.Y.Z" }
+# Ninguna version sale sin historial: tiene que estar en src\Onyx\web\historial-launcher.js.
+$history = Join-Path (Split-Path -Parent $PSScriptRoot) "src\Onyx\web\historial-launcher.js"
+if (-not (Test-Path $history) -or
+    ([IO.File]::ReadAllText($history) -notmatch ('"version"\s*:\s*"' + [regex]::Escape($Version) + '"'))) {
+  throw "La version $Version no esta en src\Onyx\web\historial-launcher.js. Agrega su entrada (version, released, news, fixes) antes de publicar."
+}
 $Root = Split-Path -Parent $PSScriptRoot
 $env:GH_TOKEN = (& gh auth token -u 1ilence)
 if (-not $env:GH_TOKEN) { throw "gh no tiene la cuenta 1ilence logueada." }

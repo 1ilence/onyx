@@ -34,7 +34,8 @@
   };
   const fmtDate = (iso) => {
     if (!iso) return "—";
-    const d = new Date(iso);
+    const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    const d = day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(iso);
     return isNaN(d) ? iso : d.toLocaleDateString("es-AR", { day: "numeric", month: "short", year: "numeric" });
   };
   const cmpVer = (a, b) => {
@@ -117,6 +118,12 @@
       box.innerHTML = `<p class="notes">${esc(g.notes || "—")}</p>`;
       return;
     }
+    box.innerHTML = historyHtml(g.id, log);
+  }
+
+  // Dibujo del historial (lo usan el panel de cada juego y el "Historial de Onyx").
+  // owner: id del juego (o "__onyx") para recordar qué está desplegado.
+  function historyHtml(owner, log) {
     const [latest, ...older] = log;
     const head = (e, isLatest) => `
       <span class="rel-ver">v${esc(e.version)}</span>
@@ -125,19 +132,19 @@
       ${!isLatest && e.breaksOnline ? `<span class="rel-break" title="No es compatible online con la versión anterior">${warnIcon}</span>` : ""}
       <span class="rel-date">${esc(fmtDate(e.released))}</span>`;
 
-    const olderOpen = S.olderOpen.has(g.id);
-    box.innerHTML = `
+    const olderOpen = S.olderOpen.has(owner);
+    return `
       <article class="rel rel-latest">
         <header class="rel-head">${head(latest, true)}</header>
         <div class="rel-body">${releaseBody(latest)}</div>
       </article>
       ${older.length ? `
-      <button class="rel-more${olderOpen ? " open" : ""}" data-older="${esc(g.id)}">
+      <button class="rel-more${olderOpen ? " open" : ""}" data-older="${esc(owner)}">
         <span>Versiones anteriores</span><span class="rel-count">${older.length}</span>${chevron}
       </button>
       <div class="collapse${olderOpen ? " open" : ""}" data-older-list><div class="collapse-inner"><div class="rel-older">
         ${older.map((e) => {
-          const k = g.id + "@" + e.version;
+          const k = owner + "@" + e.version;
           const open = S.historyOpen.has(k);
           return `<article class="rel rel-row${open ? " open" : ""}">
             <button class="rel-head rel-toggle" data-rel="${esc(k)}">${head(e, false)}${chevron}</button>
@@ -146,6 +153,17 @@
         }).join("")}
       </div></div></div>` : ""}`;
   }
+
+  // ---------- historial del propio launcher (web/historial-launcher.js) ----------
+  function onyxLog() { return changelog({ changelog: window.ONYX_HISTORY }); }
+
+  function openOnyxHistory() {
+    const log = onyxLog();
+    $("onyxHistorySub").textContent = `Tenés instalada la v${S.version}`;
+    $("onyxHistoryBody").innerHTML = log ? historyHtml("__onyx", log) : `<p class="notes">Sin historial.</p>`;
+    $("onyxHistory").classList.remove("hidden");
+  }
+  const closeOnyxHistory = () => $("onyxHistory").classList.add("hidden");
 
   function expandHistory() {
     const g = gameById(S.selected);
@@ -307,7 +325,8 @@
 
   function renderFooter(ok, text) {
     $("netDot").className = "dot " + (ok === true ? "ok" : ok === false ? "err" : "");
-    $("footText").textContent = text;
+    $("footVersion").textContent = `Onyx v${S.version}`;
+    $("footText").textContent = text ? `· ${text}` : "";
   }
 
   function renderLauncherUpdate() {
@@ -359,10 +378,10 @@
 
   function onCatalog(json) {
     let cat;
-    try { cat = JSON.parse(json); } catch { renderFooter(false, "Catálogo inválido"); return; }
+    try { cat = JSON.parse(json); } catch { renderFooter(false, "catálogo inválido"); return; }
     const first = !S.catalog;
     S.catalog = cat;
-    renderFooter(true, `Onyx v${S.version} · ${games().length} ${games().length === 1 ? "juego" : "juegos"}${S.preview ? " · vista previa" : ""}`);
+    renderFooter(true, `${games().length} ${games().length === 1 ? "juego" : "juegos"}${S.preview ? " · vista previa" : ""}`);
     if (!gameById(S.selected)) S.selected = games().length ? games()[0].id : null;
     renderAll();
 
@@ -397,12 +416,12 @@
         $("previewPill").classList.toggle("hidden", !S.preview);
         document.body.classList.toggle("maximized", !!m.maximized);
         { const i = S.args.indexOf("--auto"); if (i >= 0) S.autoTarget = S.args[i + 1]; }
-        renderFooter(null, `Onyx v${S.version} · conectando…`);
+        renderFooter(null, "conectando…");
         if (S.args.includes("--updated")) toast(`Onyx se actualizó a v${S.version}`);
         break;
       case "catalog": onCatalog(m.json); break;
       case "catalog-error":
-        renderFooter(false, "Sin conexión");
+        renderFooter(false, "sin conexión");
         toast("No se pudo cargar la biblioteca. Revisá tu conexión.", true);
         $("empty").classList.add("hidden");
         break;
@@ -449,7 +468,12 @@
       if (li) { S.selected = li.dataset.id; primaryAction(); }
     });
     $("primary").addEventListener("click", primaryAction);
-    $("history").addEventListener("click", (e) => {
+    $("footVersion").addEventListener("click", openOnyxHistory);
+    $("onyxHistoryClose").addEventListener("click", closeOnyxHistory);
+    $("onyxHistory").addEventListener("click", (e) => { if (e.target === $("onyxHistory")) closeOnyxHistory(); });
+    $("onyxHistoryBody").addEventListener("click", onHistoryClick);
+    $("history").addEventListener("click", onHistoryClick);
+    function onHistoryClick(e) {
       const more = e.target.closest("[data-older]");
       if (more) {
         const id = more.dataset.older;
@@ -468,7 +492,7 @@
         art.classList.toggle("open", open);
         art.querySelector(".collapse").classList.toggle("open", open);
       }
-    });
+    }
     $("btnCancel").addEventListener("click", () => send("cancel", { id: S.selected }));
     $("btnFolder").addEventListener("click", () => send("folder", { id: S.selected }));
     $("btnUninstall").addEventListener("click", async () => {
@@ -511,6 +535,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && document.activeElement === document.body) primaryAction();
       if (e.key === "Escape" && !$("modal").classList.contains("hidden")) $("modalCancel").click();
+      else if (e.key === "Escape" && !$("onyxHistory").classList.contains("hidden")) closeOnyxHistory();
     });
     document.addEventListener("contextmenu", (e) => e.preventDefault());
 
