@@ -18,6 +18,10 @@
     autoUpdated: new Set(),
     autoTarget: null,
     selfUpdating: false,
+    preview: false,        // --portable --catalog: catalogo local, sin instalar ni actualizar nada
+    historyKey: null,      // firma del historial dibujado (para no redibujar en cada mensaje)
+    historyOpen: new Set(),// "id@version" de las versiones anteriores desplegadas
+    olderOpen: new Set(),  // juegos con la lista "Versiones anteriores" abierta
   };
 
   // ---------- utilidades ----------
@@ -53,6 +57,104 @@
     if (!inst) return "available";
     if (cmpVer(g.version, inst.version) > 0) return "update";
     return "ready";
+  }
+
+  // ---------- historial de versiones (changelog del catalogo) ----------
+  // Todo lo que viene del catalogo se valida aca y se muestra escapado (esc/textContent).
+  const LIM = { entries: 100, items: 60, item: 600, stage: 80, notes: 4000, version: 32 };
+  const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+  const strList = (v) => (Array.isArray(v) ? v : [])
+    .map((x) => str(x, LIM.item)).filter(Boolean).slice(0, LIM.items);
+
+  function changelog(g) {
+    if (!Array.isArray(g.changelog)) return null;
+    const out = [];
+    for (const e of g.changelog.slice(0, LIM.entries)) {
+      if (!e || typeof e !== "object" || Array.isArray(e)) continue;
+      const version = str(e.version, LIM.version);
+      if (!/^\d+\.\d+\.\d+$/.test(version)) continue;
+      out.push({
+        version,
+        released: str(e.released, 40),
+        stage: str(e.stage, LIM.stage),
+        news: strList(e.news),
+        fixes: strList(e.fixes),
+        breaksOnline: e.breaksOnline === true,
+        notes: str(e.notes, LIM.notes),
+      });
+    }
+    out.sort((a, b) => cmpVer(b.version, a.version));
+    return out.length ? out : null;
+  }
+
+  // "KL-4: el bot atravesaba las cuerdas" -> chip "KL-4" + texto
+  function fixHtml(t) {
+    const m = /^([A-Za-z]{1,10}-\d{1,6})\s*[:\-–—]\s*(.+)$/.exec(t);
+    return m ? `<span class="fix-code">${esc(m[1].toUpperCase())}</span><span>${esc(m[2])}</span>` : `<span>${esc(t)}</span>`;
+  }
+
+  const warnIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17.2v.1"/></svg>`;
+  const chevron = `<svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>`;
+
+  function releaseBody(e) {
+    const parts = [];
+    if (e.breaksOnline) parts.push(`<div class="rel-warn">${warnIcon}<span>No es compatible online con la versión anterior</span></div>`);
+    if (e.news.length) parts.push(`<h4>Novedades</h4><ul class="rel-list news">${e.news.map((t) => `<li><span>${esc(t)}</span></li>`).join("")}</ul>`);
+    if (e.fixes.length) parts.push(`<h4>Arreglos</h4><ul class="rel-list fixes">${e.fixes.map((t) => `<li>${fixHtml(t)}</li>`).join("")}</ul>`);
+    if (e.notes) parts.push(`<p class="rel-notes">${esc(e.notes)}</p>`);
+    if (!parts.length) parts.push(`<p class="rel-notes muted">Sin notas.</p>`);
+    return parts.join("");
+  }
+
+  function renderHistory(g) {
+    const box = $("history");
+    const log = changelog(g);
+    const key = g.id + "|" + (log ? JSON.stringify(log) : "notes:" + (g.notes || ""));
+    if (key === S.historyKey) return;
+    S.historyKey = key;
+
+    if (!log) { // juego sin changelog: como antes, solo "notes"
+      box.innerHTML = `<p class="notes">${esc(g.notes || "—")}</p>`;
+      return;
+    }
+    const [latest, ...older] = log;
+    const head = (e, isLatest) => `
+      <span class="rel-ver">v${esc(e.version)}</span>
+      ${isLatest ? `<span class="rel-badge">Última</span>` : ""}
+      ${e.stage ? `<span class="rel-stage">${esc(e.stage)}</span>` : ""}
+      ${!isLatest && e.breaksOnline ? `<span class="rel-break" title="No es compatible online con la versión anterior">${warnIcon}</span>` : ""}
+      <span class="rel-date">${esc(fmtDate(e.released))}</span>`;
+
+    const olderOpen = S.olderOpen.has(g.id);
+    box.innerHTML = `
+      <article class="rel rel-latest">
+        <header class="rel-head">${head(latest, true)}</header>
+        <div class="rel-body">${releaseBody(latest)}</div>
+      </article>
+      ${older.length ? `
+      <button class="rel-more${olderOpen ? " open" : ""}" data-older="${esc(g.id)}">
+        <span>Versiones anteriores</span><span class="rel-count">${older.length}</span>${chevron}
+      </button>
+      <div class="collapse${olderOpen ? " open" : ""}" data-older-list><div class="collapse-inner"><div class="rel-older">
+        ${older.map((e) => {
+          const k = g.id + "@" + e.version;
+          const open = S.historyOpen.has(k);
+          return `<article class="rel rel-row${open ? " open" : ""}">
+            <button class="rel-head rel-toggle" data-rel="${esc(k)}">${head(e, false)}${chevron}</button>
+            <div class="collapse${open ? " open" : ""}"><div class="collapse-inner"><div class="rel-body">${releaseBody(e)}</div></div></div>
+          </article>`;
+        }).join("")}
+      </div></div></div>` : ""}`;
+  }
+
+  function expandHistory() {
+    const g = gameById(S.selected);
+    if (!g) return;
+    S.olderOpen.add(g.id);
+    for (const e of changelog(g) || []) S.historyOpen.add(g.id + "@" + e.version);
+    S.historyKey = null;
+    renderHistory(g);
+    setTimeout(() => $("history").scrollIntoView({ block: "start" }), 450);
   }
 
   // ---------- toasts / modal ----------
@@ -164,7 +266,7 @@
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
 
     $("desc").textContent = g.description || "";
-    $("notes").textContent = g.notes || "—";
+    renderHistory(g);
     renderAction();
   }
 
@@ -211,7 +313,7 @@
   function renderLauncherUpdate() {
     const l = S.catalog && S.catalog.launcher;
     const pill = $("launcherUpdate");
-    if (l && l.version && cmpVer(l.version, S.version) > 0 && !S.selfUpdating) {
+    if (l && l.version && cmpVer(l.version, S.version) > 0 && !S.selfUpdating && !S.preview) {
       pill.textContent = `Actualizar Onyx · v${l.version}`;
       pill.classList.remove("hidden");
     } else {
@@ -236,6 +338,7 @@
   }
 
   function autoUpdateInstalled() {
+    if (S.preview) return;
     for (const g of games()) {
       if (status(g) === "update" && !S.autoUpdated.has(g.id + "@" + g.version)) {
         S.autoUpdated.add(g.id + "@" + g.version);
@@ -247,7 +350,7 @@
 
   function selfUpdate() {
     const l = S.catalog && S.catalog.launcher;
-    if (!l || S.selfUpdating) return;
+    if (!l || S.selfUpdating || S.preview) return;
     S.selfUpdating = true;
     renderLauncherUpdate();
     toast(`Actualizando Onyx a v${l.version}… se va a reiniciar solo.`, false, 8000);
@@ -259,17 +362,21 @@
     try { cat = JSON.parse(json); } catch { renderFooter(false, "Catálogo inválido"); return; }
     const first = !S.catalog;
     S.catalog = cat;
-    renderFooter(true, `Onyx v${S.version} · ${games().length} ${games().length === 1 ? "juego" : "juegos"}`);
+    renderFooter(true, `Onyx v${S.version} · ${games().length} ${games().length === 1 ? "juego" : "juegos"}${S.preview ? " · vista previa" : ""}`);
     if (!gameById(S.selected)) S.selected = games().length ? games()[0].id : null;
     renderAll();
 
     if (first) {
       const l = cat.launcher;
-      if (l && cmpVer(l.version, S.version) > 0 && !S.state.running.length && !S.state.busy.length) {
+      if (l && !S.preview && cmpVer(l.version, S.version) > 0 && !S.state.running.length && !S.state.busy.length) {
         selfUpdate();
         return;
       }
-      if (S.autoTarget && gameById(S.autoTarget)) {
+      if (S.preview) { // vista previa: --auto <id> solo selecciona; --expand despliega el historial (capturas)
+        if (S.autoTarget && gameById(S.autoTarget)) { S.selected = S.autoTarget; S.historyKey = null; renderAll(); }
+        if (S.args.includes("--expand")) setTimeout(expandHistory, 150);
+      }
+      if (S.autoTarget && !S.preview && gameById(S.autoTarget)) {
         S.selected = S.autoTarget; renderAll();
         const g = gameById(S.autoTarget);
         if (status(g) === "available" || status(g) === "update") install(g);
@@ -286,6 +393,8 @@
         S.version = m.version;
         S.args = m.args || [];
         S.state = m.state;
+        S.preview = !!m.preview;
+        $("previewPill").classList.toggle("hidden", !S.preview);
         document.body.classList.toggle("maximized", !!m.maximized);
         { const i = S.args.indexOf("--auto"); if (i >= 0) S.autoTarget = S.args[i + 1]; }
         renderFooter(null, `Onyx v${S.version} · conectando…`);
@@ -340,6 +449,26 @@
       if (li) { S.selected = li.dataset.id; primaryAction(); }
     });
     $("primary").addEventListener("click", primaryAction);
+    $("history").addEventListener("click", (e) => {
+      const more = e.target.closest("[data-older]");
+      if (more) {
+        const id = more.dataset.older;
+        const open = !S.olderOpen.has(id);
+        open ? S.olderOpen.add(id) : S.olderOpen.delete(id);
+        more.classList.toggle("open", open);
+        more.nextElementSibling.classList.toggle("open", open);
+        return;
+      }
+      const row = e.target.closest("[data-rel]");
+      if (row) {
+        const k = row.dataset.rel;
+        const open = !S.historyOpen.has(k);
+        open ? S.historyOpen.add(k) : S.historyOpen.delete(k);
+        const art = row.closest(".rel-row");
+        art.classList.toggle("open", open);
+        art.querySelector(".collapse").classList.toggle("open", open);
+      }
+    });
     $("btnCancel").addEventListener("click", () => send("cancel", { id: S.selected }));
     $("btnFolder").addEventListener("click", () => send("folder", { id: S.selected }));
     $("btnUninstall").addEventListener("click", async () => {

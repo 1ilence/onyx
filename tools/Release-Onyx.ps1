@@ -17,6 +17,9 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Windows PowerShell 5.1 serializa algunos arreglos como {"value":[...],"Count":n}: se desactiva ese agregado
+# para no romper listas del catalogo (por ejemplo el "changelog" de cada juego).
+Remove-TypeData System.Array -ErrorAction SilentlyContinue
 if ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Version debe ser X.Y.Z" }
 $Root = Split-Path -Parent $PSScriptRoot
 $env:GH_TOKEN = (& gh auth token -u 1ilence)
@@ -57,7 +60,7 @@ $catalog.launcher = [pscustomobject][ordered]@{
   released = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
 $catalog.games = @($catalog.games)
-$json = $catalog | ConvertTo-Json -Depth 10
+$json = $catalog | ConvertTo-Json -Depth 12
 $body = @{ message = "Onyx launcher v$Version"; content = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)); sha = $meta.sha } | ConvertTo-Json
 $tmp = [IO.Path]::GetTempFileName()
 [IO.File]::WriteAllText($tmp, $body)

@@ -39,6 +39,13 @@ namespace Onyx
 
         public event Action<object> Notify;
 
+        /// <summary>
+        /// Vista previa (--portable --catalog archivo): lee un catalogo local y no toca los datos reales
+        /// (no instala, no desinstala, no se auto-actualiza, no pisa catalog.cache.json).
+        /// </summary>
+        public string LocalCatalog { get; set; }
+        public bool Preview => LocalCatalog != null;
+
         public Library()
         {
             m_Installed = LoadState();
@@ -104,6 +111,12 @@ namespace Onyx
 
         public async Task<string> FetchCatalogAsync()
         {
+            if (Preview)
+            {
+                var local = File.ReadAllText(LocalCatalog, Encoding.UTF8);
+                Json.DeserializeObject(local); // valida que sea JSON
+                return local;
+            }
             try
             {
                 var url = AppInfo.CatalogUrl + "?t=" + DateTime.UtcNow.Ticks;
@@ -140,6 +153,7 @@ namespace Onyx
 
         public async Task InstallAsync(string id, string version, string url, string sha256, string exe)
         {
+            if (Preview) { Error(id, "Vista previa: no se instalan juegos con un catalogo de prueba."); return; }
             if (!IsValidId(id) || !IsValidExe(exe) || !IsTrustedUrl(url) || string.IsNullOrEmpty(sha256))
             {
                 Error(id, "Entrada de catalogo invalida.");
@@ -315,6 +329,7 @@ namespace Onyx
 
         public void Uninstall(string id)
         {
+            if (Preview) { Error(id, "Vista previa: no se desinstalan juegos con un catalogo de prueba."); return; }
             lock (m_Gate)
             {
                 if (!m_Installed.ContainsKey(id ?? "")) return;
@@ -350,6 +365,7 @@ namespace Onyx
         public async Task SelfUpdateAsync(string version, string url, string sha256, Action exitApp)
         {
             const string id = "__onyx";
+            if (Preview) { Error(id, "Vista previa: Onyx no se actualiza con un catalogo de prueba."); return; }
             if (!IsTrustedUrl(url) || string.IsNullOrEmpty(sha256)) { Error(id, "Actualizacion invalida."); return; }
             string zip = Path.Combine(Paths.DownloadsDir, $"Onyx-{version}.zip");
             string stage = Path.Combine(Paths.Root, "App.new");

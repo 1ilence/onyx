@@ -32,6 +32,19 @@ namespace Onyx
             m_Web = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(5, 5, 7) };
             Controls.Add(m_Web);
 
+            // --catalog <archivo>: solo junto con --portable (vista previa sin tocar los datos reales).
+            int ci = Array.IndexOf(args, "--catalog");
+            if (ci >= 0 && ci + 1 < args.Length)
+            {
+                if (Array.Exists(args, a => string.Equals(a, "--portable", StringComparison.OrdinalIgnoreCase)))
+                {
+                    m_Library.LocalCatalog = Path.GetFullPath(args[ci + 1]);
+                    Text = "Onyx (vista previa)";
+                    Log.Info("Preview catalog: " + m_Library.LocalCatalog);
+                }
+                else Log.Error("--catalog ignorado: requiere --portable");
+            }
+
             m_Library.Notify += msg => Post(msg);
             Load += async (s, e) => await InitWebAsync();
             FormClosing += OnClosing;
@@ -155,6 +168,7 @@ namespace Onyx
                             version = AppInfo.Version,
                             args = m_Args,
                             maximized = WindowState == FormWindowState.Maximized,
+                            preview = m_Library.Preview,
                             state = m_Library.Snapshot()
                         });
                         goto case "catalog";
