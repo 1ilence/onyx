@@ -67,25 +67,48 @@
   const strList = (v) => (Array.isArray(v) ? v : [])
     .map((x) => str(x, LIM.item)).filter(Boolean).slice(0, LIM.items);
 
+  const newestFirst = (a, b) => cmpVer(b.version, a.version);
+
+  // Una versión validada, o null si no sirve.
+  function cleanEntry(e) {
+    if (!e || typeof e !== "object" || Array.isArray(e)) return null;
+    const version = str(e.version, LIM.version);
+    if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
+    return {
+      version,
+      released: str(e.released, 40),
+      stage: str(e.stage, LIM.stage),
+      news: strList(e.news),
+      fixes: strList(e.fixes),
+      breaksOnline: e.breaksOnline === true,
+      notes: str(e.notes, LIM.notes),
+    };
+  }
+
   function changelog(g) {
     if (!Array.isArray(g.changelog)) return null;
-    const out = [];
-    for (const e of g.changelog.slice(0, LIM.entries)) {
-      if (!e || typeof e !== "object" || Array.isArray(e)) continue;
-      const version = str(e.version, LIM.version);
-      if (!/^\d+\.\d+\.\d+$/.test(version)) continue;
-      out.push({
-        version,
-        released: str(e.released, 40),
-        stage: str(e.stage, LIM.stage),
-        news: strList(e.news),
-        fixes: strList(e.fixes),
-        breaksOnline: e.breaksOnline === true,
-        notes: str(e.notes, LIM.notes),
-      });
-    }
-    out.sort((a, b) => cmpVer(b.version, a.version));
+    const out = g.changelog.slice(0, LIM.entries).map(cleanEntry).filter(Boolean).sort(newestFirst);
     return out.length ? out : null;
+  }
+
+  // Versión de prueba instalada en esta PC, sin publicar (onyx.version.json, lo lee Library.cs). Null si no hay
+  // archivo o si esa versión ya está en el catálogo: el archivo es lo único que la marca como de prueba.
+  function testEntry(g) {
+    const inst = S.state.installed[g.id];
+    const e = inst && cleanEntry(inst.test);
+    if (!e || e.version !== inst.version) return null;
+    if (e.version === g.version || (changelog(g) || []).some((x) => x.version === e.version)) return null;
+    return Object.assign(e, { test: true });
+  }
+
+  // Historial de un juego: el del catálogo más la versión de prueba instalada, si hay.
+  function gameLog(g) {
+    const log = changelog(g);
+    const test = testEntry(g);
+    if (!test) return log;
+    // juego sin changelog: su versión publicada queda como una tarjeta con sus notas
+    const published = log || [cleanEntry({ version: g.version, released: g.released, notes: g.notes })].filter(Boolean);
+    return [test, ...published].sort(newestFirst);
   }
 
   // "KL-4: el bot atravesaba las cuerdas" -> chip "KL-4" + texto
@@ -109,7 +132,7 @@
 
   function renderHistory(g) {
     const box = $("history");
-    const log = changelog(g);
+    const log = gameLog(g);
     const key = g.id + "|" + (log ? JSON.stringify(log) : "notes:" + (g.notes || ""));
     if (key === S.historyKey) return;
     S.historyKey = key;
@@ -127,7 +150,7 @@
     const [latest, ...older] = log;
     const head = (e, isLatest) => `
       <span class="rel-ver">v${esc(e.version)}</span>
-      ${isLatest ? `<span class="rel-badge">Última</span>` : ""}
+      ${e.test ? `<span class="rel-badge test">De prueba, sin publicar</span>` : isLatest ? `<span class="rel-badge">Última</span>` : ""}
       ${e.stage ? `<span class="rel-stage">${esc(e.stage)}</span>` : ""}
       ${!isLatest && e.breaksOnline ? `<span class="rel-break" title="No es compatible online con la versión anterior">${warnIcon}</span>` : ""}
       <span class="rel-date">${esc(fmtDate(e.released))}</span>`;
@@ -169,7 +192,7 @@
     const g = gameById(S.selected);
     if (!g) return;
     S.olderOpen.add(g.id);
-    for (const e of changelog(g) || []) S.historyOpen.add(g.id + "@" + e.version);
+    for (const e of gameLog(g) || []) S.historyOpen.add(g.id + "@" + e.version);
     S.historyKey = null;
     renderHistory(g);
     setTimeout(() => $("history").scrollIntoView({ block: "start" }), 450);
@@ -280,7 +303,7 @@
       ["Versión", inst ? `v${inst.version}` + (cmpVer(g.version, inst.version) > 0 ? ` → v${g.version}` : "") : `v${g.version}`],
       ["Descarga", fmtBytes(g.size)],
       ["En disco", inst ? fmtBytes(inst.sizeOnDisk) : "—"],
-      ["Publicado", fmtDate(g.released)],
+      ["Publicado", testEntry(g) ? "Sin publicar" : fmtDate(g.released)],
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
 
     $("desc").textContent = g.description || "";

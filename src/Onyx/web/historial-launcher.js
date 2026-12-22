@@ -4,6 +4,12 @@
    Textos tomados de los releases de 1ilence/onyx; no inventar versiones, fechas ni notas. */
 window.ONYX_HISTORY = [
   {
+    "version": "1.3.0",
+    "released": "2026-12-22",
+    "news": ["El historial de cada juego muestra también la versión de prueba instalada en esta PC, con la etiqueta De prueba, sin publicar"],
+    "fixes": []
+  },
+  {
     "version": "1.2.0",
     "released": "2026-12-22",
     "news": ["Historial de versiones de Onyx"],

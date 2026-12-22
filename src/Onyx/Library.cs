@@ -33,6 +33,8 @@ namespace Onyx
 
         readonly object m_Gate = new object();
         Dictionary<string, InstalledGame> m_Installed;
+        // Versiones de prueba instaladas en esta PC (onyx.version.json). Solo en memoria: nunca van a installed.json.
+        readonly Dictionary<string, Dictionary<string, object>> m_Test = new Dictionary<string, Dictionary<string, object>>();
         readonly Dictionary<string, Process> m_Running = new Dictionary<string, Process>();
         readonly HashSet<string> m_Busy = new HashSet<string>();
         readonly Dictionary<string, CancellationTokenSource> m_Cancels = new Dictionary<string, CancellationTokenSource>();
@@ -49,6 +51,11 @@ namespace Onyx
         public Library()
         {
             m_Installed = LoadState();
+            foreach (var g in m_Installed.Values)
+            {
+                var test = ReadTestVersion(g);
+                if (test != null) m_Test[g.id] = test;
+            }
         }
 
         static HttpClient CreateHttp()
@@ -78,6 +85,36 @@ namespace Onyx
             return new Dictionary<string, InstalledGame>();
         }
 
+        const string TestVersionFile = "onyx.version.json";
+        const long TestVersionMaxBytes = 64 * 1024;
+        static readonly string[] TestVersionFields = { "version", "released", "stage", "news", "fixes", "breaksOnline", "notes" };
+
+        /// <summary>
+        /// Datos de una version de prueba (los deja tools\Install-Test.ps1 en la carpeta del juego), con los mismos
+        /// campos que una entrada del changelog. Null si no hay archivo o no sirve; la interfaz valida cada campo.
+        /// </summary>
+        static Dictionary<string, object> ReadTestVersion(InstalledGame g)
+        {
+            try
+            {
+                if (!IsValidId(g.id)) return null;
+                var file = new FileInfo(Path.Combine(Paths.GameDir(g.id), TestVersionFile));
+                if (!file.Exists || file.Length >= TestVersionMaxBytes) return null;
+                var data = Json.DeserializeObject(File.ReadAllText(file.FullName, Encoding.UTF8)) as Dictionary<string, object>;
+                if (data == null || !data.TryGetValue("version", out var v) || !(v is string version) || version != g.version)
+                    return null;
+                var test = new Dictionary<string, object>();
+                foreach (var k in TestVersionFields)
+                    if (data.TryGetValue(k, out var value)) test[k] = value;
+                return test;
+            }
+            catch (Exception e)
+            {
+                Log.Error($"{TestVersionFile} de {g.id}: {e.Message}");
+                return null;
+            }
+        }
+
         void SaveState()
         {
             lock (m_Gate)
@@ -95,7 +132,10 @@ namespace Onyx
             {
                 var installed = new Dictionary<string, object>();
                 foreach (var g in m_Installed.Values)
-                    installed[g.id] = new { g.version, g.exe, g.installedAt, g.sizeOnDisk };
+                {
+                    m_Test.TryGetValue(g.id, out var test);
+                    installed[g.id] = new { g.version, g.exe, g.installedAt, g.sizeOnDisk, test };
+                }
                 return new
                 {
                     installed,
@@ -200,6 +240,7 @@ namespace Onyx
 
                 lock (m_Gate)
                 {
+                    m_Test.Remove(id); // la carpeta se reemplazo entera: ya no es una version de prueba
                     m_Installed[id] = new InstalledGame
                     {
                         id = id,
@@ -336,6 +377,7 @@ namespace Onyx
                 if (m_Running.ContainsKey(id)) { Error(id, "Cerra el juego antes de desinstalarlo."); return; }
                 if (m_Busy.Contains(id)) return;
                 m_Installed.Remove(id);
+                m_Test.Remove(id);
             }
             try
             {
