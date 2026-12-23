@@ -205,6 +205,7 @@ $entry = [ordered]@{
   art         = $Cfg.art
 }
 if ($Cfg.cover) { $entry.cover = $Cfg.cover }
+if ($Cfg.kind) { $entry.kind = $Cfg.kind }   # "tool": Onyx la muestra en Herramientas (desde 1.4.0)
 
 $games = @($catalog.games | Where-Object { $_.id -ne $Cfg.id })
 $games += [pscustomobject]$entry

@@ -47,7 +47,19 @@
     }
     return 0;
   };
-  const games = () => (S.catalog && Array.isArray(S.catalog.games) ? S.catalog.games : []);
+
+  // Secciones de la biblioteca: juegos y herramientas (lo que no es un juego, como la base online).
+  // Una entrada del catálogo es herramienta si trae "kind": "tool"; MP Framework se publicó antes de ese campo.
+  const isTool = (g) => g.kind === "tool" || g.id === "mpframework";
+  // Todo el catálogo, primero los juegos y después las herramientas (cada grupo en el orden del catálogo).
+  const games = () => {
+    const all = S.catalog && Array.isArray(S.catalog.games) ? S.catalog.games : [];
+    return [...all.filter((g) => !isTool(g)), ...all.filter(isTool)];
+  };
+  const countText = () => {
+    const tools = games().filter(isTool).length, n = games().length - tools;
+    return `${n} ${n === 1 ? "juego" : "juegos"}` + (tools ? ` · ${tools} ${tools === 1 ? "herramienta" : "herramientas"}` : "");
+  };
   const gameById = (id) => games().find((g) => g.id === id);
   const art = (g) => Object.assign({ from: "#2b2f45", to: "#0b0c10", glow: "#8ea2ff" }, g.art || {});
 
@@ -260,11 +272,11 @@
     });
 
     if (!items.length) {
-      list.innerHTML = `<li class="list-empty">${S.catalog ? (S.filter === "installed" ? "Todavía no instalaste ningún juego." : "Sin resultados.") : ""}</li>`;
+      list.innerHTML = `<li class="list-empty">${S.catalog ? (S.filter === "installed" ? "Todavía no instalaste nada." : "Sin resultados.") : ""}</li>`;
       return;
     }
 
-    list.innerHTML = items.map((g, i) => {
+    const row = (g, i) => {
       const [sub, cls] = subText(g);
       const p = S.progress[g.id];
       const pct = status(g) === "working" && p && p.total > 0 ? Math.floor((p.received / p.total) * 100) : null;
@@ -276,6 +288,11 @@
         </div>
         ${pct !== null ? `<div class="gi-bar"><span style="width:${pct}%"></span></div>` : ""}
       </li>`;
+    };
+    // items ya viene ordenado por sección: el título va antes del primero de cada una
+    list.innerHTML = items.map((g, i) => {
+      const starts = i === 0 || isTool(g) !== isTool(items[i - 1]);
+      return (starts ? `<li class="list-section">${isTool(g) ? "Herramientas" : "Juegos"}</li>` : "") + row(g, i);
     }).join("");
   }
 
@@ -306,6 +323,7 @@
       ["Publicado", testEntry(g) ? "Sin publicar" : fmtDate(g.released)],
     ].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("");
 
+    $("aboutTitle").textContent = isTool(g) ? "Acerca de la herramienta" : "Acerca del juego";
     $("desc").textContent = g.description || "";
     renderHistory(g);
     renderAction();
@@ -323,7 +341,7 @@
     switch (st) {
       case "available": label = `Instalar`; meta = fmtBytes(g.size); break;
       case "update": label = `Actualizar`; meta = `v${S.state.installed[g.id].version} → v${g.version}`; break;
-      case "ready": label = "Jugar"; break;
+      case "ready": label = isTool(g) ? "Abrir" : "Jugar"; break;
       case "running": label = "En ejecución"; btn.classList.add("running"); break;
       case "working":
         btn.classList.add("working");
@@ -404,7 +422,7 @@
     try { cat = JSON.parse(json); } catch { renderFooter(false, "catálogo inválido"); return; }
     const first = !S.catalog;
     S.catalog = cat;
-    renderFooter(true, `${games().length} ${games().length === 1 ? "juego" : "juegos"}${S.preview ? " · vista previa" : ""}`);
+    renderFooter(true, `${countText()}${S.preview ? " · vista previa" : ""}`);
     if (!gameById(S.selected)) S.selected = games().length ? games()[0].id : null;
     renderAll();
 
@@ -464,7 +482,7 @@
         break;
       case "installed": {
         const g = gameById(m.id);
-        toast(`${g ? g.title : m.id} v${m.version} listo para jugar`);
+        toast(`${g ? g.title : m.id} v${m.version} ${g && isTool(g) ? "lista para usar" : "listo para jugar"}`);
         if (S.autoTarget === m.id) setTimeout(() => send("play", { id: m.id }), 400);
         break;
       }
@@ -521,7 +539,7 @@
     $("btnUninstall").addEventListener("click", async () => {
       const g = gameById(S.selected);
       if (!g) return;
-      if (await confirmModal(`¿Desinstalar ${g.title}?`, "Se borran los archivos del juego. Lo podés volver a instalar cuando quieras.", "Desinstalar"))
+      if (await confirmModal(`¿Desinstalar ${g.title}?`, isTool(g) ? "Se borran los archivos de la herramienta. La podés volver a instalar cuando quieras." : "Se borran los archivos del juego. Lo podés volver a instalar cuando quieras.", "Desinstalar"))
         send("uninstall", { id: g.id });
     });
     $("launcherUpdate").addEventListener("click", selfUpdate);

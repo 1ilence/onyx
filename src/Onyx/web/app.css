@@ -144,6 +144,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round
 .game-list { list-style: none; flex: 1; overflow: auto; margin: 0 -4px; padding: 0 4px; }
 .game-list::-webkit-scrollbar { width: 6px; }
 .game-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,.1); border-radius: 3px; }
+.list-section {
+  padding: 4px 10px 6px; font-size: 12px; font-weight: 600; color: var(--text-3);
+}
+.game-item + .list-section { margin-top: 16px; }
 .game-item {
   position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 14px;
   transition: background .25s var(--ease), transform .25s var(--ease);
